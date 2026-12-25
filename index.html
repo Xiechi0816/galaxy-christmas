@@ -210,29 +210,34 @@ splash: `void main(){float t=uIn,k=1.25,d=(1.-exp(-k*t))/k;
   vec3 p=v*d+aB.xyz*.07*(1.+t);p.y+=-1.9*t*t;
   float f=smoothstep(-.1,.2,p.y)*exp(-t*.95)*smoothstep(0.,.1,t);
   emit(p,.03+.05*aA.w*aA.w,mix(vec3(.3,.6,1.),vec3(1.,.88,.7),aB.w)*f*1.5,0.);}`,
-tree: `uniform vec4 uPulse; uniform float uMirror,uSoft; void main(){
+tree: `uniform vec4 uPulse; uniform float uMirror,uSoft,uWave; void main(){
   vec3 g=aA.xyz;float hf=g.y/H,rn=aA.w,big=step(.14,aB.w),mist=step(aB.w,0.);
   float q=clamp((uIn-hf*2.2-rn*.6)/1.25,0.,1.),e=1.-(1.-q)*(1.-q)*(1.-q);
   vec3 p=g;p.x+=sin(uT*.7+g.y*.6)*.018*g.y;
   p.xz=rot((1.-e)*(3.2+rn*2.2))*p.xz*(1.+(1.-e)*(1.1+rn));p.y=mix(g.y*.25+.1,p.y,e);
   float f=dot(g.xz,normalize(uCam.xz+1e-4))/(treeR(g.y)+.2);
   float sh=mix(.07,1.,smoothstep(-.35,.45,f));
-  float wave=exp(-sq((g.y-mod(uT*1.5,15.)+1.)/.7));
+  float fy=g.y-uWave+(h1(rn*51.)-.5)*.8,front=exp(-sq(fy/.6)),trail=smoothstep(-.1,.3,fy)*exp(-max(fy,0.)/3.);
+  float spark=P(.5+.5*sin(uT*(2.5+rn*5.)+rn*400.),14.),quick=P(.5+.5*sin(uT*(8.+rn*9.)+rn*700.),5.);
+  float fl=min(1.,spark+front+trail*quick*1.3),gem=step(.985,fract(rn*73.7))*(1.-mist)*step(.12,fl);
   float hit=exp(-sq((abs(g.y-uPulse.x)-uPulse.y*4.2)/.55))*exp(-uPulse.y*1.1)*uPulse.z;
-  float tw=big>.5?.35+.65*sq(.5+.5*sin(uT*1.7+rn*90.)):.72+.28*sin(uT*2.6+rn*120.);
-  float i=sh*tw*(.9+wave*.5+hit*3.)*smoothstep(0.,.25,q)*(1.+1.6*q*(1.-q)*4.*.5);
+  float tw=big>.5?.35+.65*sq(.5+.5*sin(uT*1.7+rn*90.)):.58+.22*sin(uT*2.6+rn*120.);
+  float i=sh*(tw*(.8+hit*3.)+((spark*1.3+trail*quick*2.6)*(1.-mist)+front*(.25+2.2*quick))*mix(.5,1.,hf))*smoothstep(0.,.25,q)*(1.+1.6*q*(1.-q)*4.*.5);
   if(uOut>0.){vec3 w=h3(rn*911.+g.x)-.5;vec3 d=normalize(g-vec3(0.,4.6,0.)+w*4.);
     float s=uOut*uSoft;p+=d*(3.+30.*rn*rn)*(1.-exp(-1.7*s))/1.05;p.y-=s*s*.35;
     i=mix(i,1.5,smoothstep(0.,.3,uOut))*exp(-uOut*(uSoft<.5?2.6:.95));}
   if(uMirror<0.){p.y=-p.y*.62;p.x+=sin(p.y*16.+uT*2.)*.07;i*=.2*smoothstep(-5.,0.,p.y);}
   if(mist>.5&&(uOut>.5||uMirror<0.)){hide();return;}
-  emit(p,abs(aB.w),aB.rgb*i,big);}`,
-stream: `void main(){float u=aA.x,st=aA.y,y=mix(.35,9.1,u);
+  vec3 c=(mix(aB.rgb,dot(aB.rgb,vec3(.4))*vec3(1.25,.72,.26),min(1.,front*.9+trail*.55))+vec3(1.,.6,.2)*front*(mist>.5?.03:.1))*i;float s=abs(aB.w)*(1.+.5*(front+trail)*quick);
+  if(gem>.5&&uOut<=0.){s=(.2+.42*fract(rn*191.))*(.55+.45*fl);c=mix(vec3(.82,.92,1.),vec3(1.,.78,.45),max(min(1.,front+trail),step(.6,fract(rn*37.))))*fl*fl*1.7*sh*smoothstep(.6,1.,q)*(uMirror<0.?.15:1.);}
+  emit(p,s,c,max(big,gem));}`,
+stream: `uniform float uWave; void main(){float u=aA.x,st=aA.y,y=mix(.35,9.1,u);
   float a=st*3.14159+u*14.45-uT*.28,r=treeR(y)*1.12+.95;
   float t=max(uIn-u*2.6,0.),sc=mix(1.,.3,smoothstep(.3,6.5,t))*(aA.z<.38?.1:1.);
   vec3 p=vec3(cos(a)*r,y,sin(a)*r)+aB.xyz*sc*(.35+.9*aA.z);
   float run=P(.5+.5*sin(u*11.-uT*1.3+st*2.),2.);
   float i=smoothstep(0.,.8,t)*(.16+run)*(aA.z<.38?1.35:.8)*behind(p)*(1.-smoothstep(0.,.5,uOut))*mix(.55,1.,smoothstep(.4,4.,t));
+  i*=1.+3.5*exp(-sq((y-uWave)/.5));
   p+=normalize(p-vec3(0.,4.,0.))*uOut*9.;
   emit(p,.028+.05*aA.w*aA.w,(st<.5?vec3(.1,.45,1.):vec3(1.,.55,.22))*i*1.15,0.);}`,
 text: `void main(){float w=aA.z,rn=aA.w,q=clamp((uIn-w*2.7-rn*.3)/1.15,0.,1.),e=1.-(1.-q)*(1.-q)*(1.-q);
@@ -713,6 +718,7 @@ async function toggleSound() {
 
 /* ───────── per-frame ───────── */
 const mouse = {x: 9, y: 9, k: 0, want: 0};
+const wave = {y: -99, flare: 0, n: -1}, WAVE = 3.7, FALL = 2.1;   // seconds between waves, seconds from star to lake
 let idleBeat = 0, nextMeteor = 3;
 function step(dt) {
   now += dt;
@@ -727,6 +733,11 @@ function step(dt) {
   sway += ((spin && mode !== 'tree' ? Math.sin(now * .28) * .2 : 0) - sway) * (1 - Math.exp(-dt * 1.5));
   mouse.k += (mouse.want - mouse.k) * (1 - Math.exp(-dt * 5)); mouse.want *= Math.exp(-dt * 1.1);
   const treeUp = alive('tree') && !gone('tree');
+  const wt = age('tree') - 3.3; wave.y = -99; wave.flare = 0;
+  if (treeUp && wt > 0 && !calm) {
+    const k = wt % WAVE, n = Math.floor(wt / WAVE); wave.y = H + .7 - (H + 1.7) * (k / FALL) ** 1.2; wave.flare = smooth(0, .15, k) * Math.exp(-k * 2.2);
+    if (k > FALL * .92 && wave.n !== n) { wave.n = n; ripple(0, 0, .75); heat = Math.min(1.6, heat + .3); }
+  } else wave.n = -1;
   gifts.forEach((g, i) => {
     g.show = treeUp ? smooth(5 + i * .35, 5.8 + i * .35, age('tree')) * smooth(0, .8, now - g.back) : 0;
     g.from = helix(g.u, g.st); g.pos = [g.from[0], g.from[1] - .85 + Math.sin(now * 1.2 + i) * .03, g.from[2]]; g.hid = hiddenByTree(g.pos);
@@ -770,9 +781,9 @@ function render() {
   }
   if (alive('galaxy', 1.6)) cloudDraw('galaxy', {uFit: view.gal});
   if (alive('splash') && age('splash') < 4.5) cloudDraw('splash');
-  if (alive('stream', 1)) cloudDraw('stream');
+  if (alive('stream', 1)) cloudDraw('stream', {uWave: wave.y});
   if (alive('tree', 5)) {
-    const e = {uPulse: [pulse[0], now - pulseAt, pulse[2], 0], uMirror: 1, uSoft: calm ? .1 : 1}; cloudDraw('tree', e); if (!gone('tree')) cloudDraw('tree', {...e, uMirror: -1}, .4);
+    const e = {uPulse: [pulse[0], now - pulseAt, pulse[2], 0], uMirror: 1, uSoft: calm ? .1 : 1, uWave: wave.y}; cloudDraw('tree', e); if (!gone('tree')) cloudDraw('tree', {...e, uMirror: -1}, .4);
   }
   if (alive('text', 3)) cloudDraw('text');
   if (alive('photo', 3)) cloudDraw('photo');
@@ -785,7 +796,7 @@ function render() {
   /* bright points with diffraction spikes */
   glintN = 0; const pulsing = 1 + .12 * Math.sin(now * 3);
   if (alive('galaxy', 1.6)) { const e = smooth(0, 1.3, gone('galaxy')), f = smooth(.3, 2, age('galaxy')); glint([0, mix(view.gal[1], .5, e), 0], (3.3 + beat * .3) * f * pulsing * view.gal[0], [1, .93, .85], .85 * f * (1 - smooth(1, 1.5, gone('galaxy'))), 1); }
-  if (alive('tree', .6)) { const y = topY(), g = 1 - gone('tree') / .6, f = smooth(0, .4, age('tree')); glint([0, y - .02, 0], mix(2.2, 1.75, smooth(3, 4.5, age('tree'))) * pulsing, [1, .62, .24], f * g * mix(1.3, .34, smooth(3.4, 4.6, age('tree'))), 1); }
+  if (alive('tree', .6)) { const y = topY(), g = 1 - gone('tree') / .6, f = smooth(0, .4, age('tree')); glint([0, y - .02, 0], mix(2.2, 1.75, smooth(3, 4.5, age('tree'))) * pulsing * (1 + wave.flare * 1.1), [1, .62 + wave.flare * .15, .24 + wave.flare * .25], f * g * (mix(1.3, .34, smooth(3.4, 4.6, age('tree'))) + wave.flare * .9), 1); }
   if (S.tree.out !== null && gone('tree') < .8 && !calm) { const g = 1 - gone('tree') / .8; glint([0, 4.6, 0], 9 * (1.2 - g * .5), [1, .86, .66], 1.7 * g * g, 1); }
   if (heat > .15) glint([0, .3, 0], 1.2 + heat, [1, .9, .75], Math.min(1, heat * .55), 1);
   if (alive('stream', .4)) for (let i = 0; i < 6; i++) { const u = (i / 6 + now * .021) % 1, st = i % 2, p = helix(u, st); if (!hiddenByTree(p)) glint(p, .55, st ? [1, .62, .3] : [.25, .58, 1], smooth(u * 2.6, u * 2.6 + 1.5, age('stream')) * Math.sin(u * Math.PI) ** .4 * (gone('stream') ? 0 : 1)); }
@@ -809,7 +820,7 @@ function render() {
     const {show: s, pos: p, from: h} = g; if (s < .02) return;
     const sw = Math.sin(now * 1.1 + i * 2) * .09, al = (g.hid ? g.seen : 1) * s; if (al < .03) return;
     use(prog.line, {uVP: VP, uP: h, uQ: [p[0], p[1] + .3, p[2]], uA: [.5 * al, .6 * al, .9 * al]}); gl.bindVertexArray(blank); gl.drawArrays(gl.LINES, 0, 2);
-    solids.push({at: [...p, .32 * s * (g === hot ? 1.25 : 1)], rot: [now * .5 + i, sw], a: g.a, b: g.b, glow: g === hot ? .35 : .05, alpha: al, gift: true});
+    solids.push({at: [...p, .32 * s * (g === hot ? 1.25 : 1)], rot: [now * .5 + i, sw], a: g.a, b: g.b, glow: (g === hot ? .35 : .05) + .7 * Math.exp(-(((p[1] - wave.y) / .7) ** 2)), alpha: al, gift: true});
   });
   if (solids.length) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fb); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
