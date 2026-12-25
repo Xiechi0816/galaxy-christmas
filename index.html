@@ -672,49 +672,95 @@ function rain(delay) {                                     // comets fall, the l
 }
 function advance() { if (mode !== 'tree') return; if (now - lastTouch < 9 || document.activeElement?.tagName === 'INPUT') at(3, advance); else setMode('bless'); }
 
-/* ───────── music box (synthesised; both tunes are public domain) ───────── */
-const audio = {ctx: null, on: false, next: 0, i: 0, song: 0};
+/* ───────── music (synthesised here; all three carols are public domain) ───────── */
+const audio = {ctx: null, on: false, t: 0, bar: 0, pass: 0, song: 0, chord: [60, 64, 67]};
+const CHORDS = {C: [48, 55, 60, 64], F: [41, 53, 57, 60], G: [43, 55, 59, 62], G7: [43, 53, 59, 62], Am: [45, 52, 57, 60], Dm: [50, 53, 57, 62], D7: [50, 54, 57, 60], E7: [40, 52, 56, 62]};   // bass, then three close voices
 const SONGS = [
-  {bpm: 84, bar: 3, mel: 'G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1 G4:1 E4:1 G4:1.5 F4:.5 D4:1 C4:6', ch: 'C C C C G G C C F F C C F F C C G G C C C G C C'},
-  {bpm: 168, bar: 4, mel: 'E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2 E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 G4:1 G4:1 F4:1 D4:1 C4:4', ch: 'C C C C F C G G C C C C F C G C'}
-].map(s => { const n = []; let b = 0; for (const x of s.mel.split(' ')) { const [p, d] = x.split(':'); n.push({b, p}); b += +d; } s.ch.split(' ').forEach((c, i) => n.push({b: i * s.bar, c})); n.sort((x, y) => x.b - y.b); return {...s, n, len: b}; });
-const hz = p => 440 * 2 ** (({C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11}[p[0]] + 12 * (+p[1] + 1) - 69) / 12);
-function tone(f, t, g, dur = 1.8, type = 'sine') {
+  {bpm: 104, bar: 3, style: 'harp', mel: 'G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1 G4:1 E4:1 G4:1.5 F4:.5 D4:1 C4:6', ch: 'C C C C G G7 C C F F C C F F C C G G7 C C C G7 C C'},
+  {bpm: 160, bar: 4, style: 'bells', mel: 'E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2 E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 G4:1 G4:1 F4:1 D4:1 C4:4', ch: 'C C C C F C D7 G7 C C C C F C G7 C'},
+  {bpm: 150, bar: 3, style: 'bells', mel: 'R:2 G4:1 C5:1 C5:.5 D5:.5 C5:.5 B4:.5 A4:1 A4:1 A4:1 D5:1 D5:.5 E5:.5 D5:.5 C5:.5 B4:1 G4:1 G4:1 E5:1 E5:.5 F5:.5 E5:.5 D5:.5 C5:1 A4:1 G4:.5 G4:.5 A4:1 D5:1 B4:1 C5:2 G4:1 C5:1 C5:1 C5:1 B4:2 B4:1 C5:1 B4:1 A4:1 G4:2 D5:1 E5:1 D5:1 C5:1 G5:1 G4:1 G4:.5 G4:.5 A4:1 D5:1 B4:1 C5:3', ch: '- C F D7 G E7 Am Dm,G7 C C G D7 G C G Dm,G7 C'}
+].map(s => {
+  const bars = s.ch.split(' ').map(c => ({ch: c === '-' ? [] : c.split(',').map(x => CHORDS[x]), notes: []})); let b = 0;
+  for (const x of s.mel.split(' ')) { const [p, d] = x.split(':'); if (p !== 'R') bars[Math.floor(b / s.bar)].notes.push({b: b % s.bar, d: +d, m: {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11}[p[0]] + 12 * (+p[1] + 1)}); b += +d; }
+  return {...s, bars, beats: b};
+});
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+function wire(ctx) {                                       // instruments → soft low-pass and hall → limiter
+  const n = Math.floor(ctx.sampleRate * 2.8), ir = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let y = 0; for (let i = 0; i < n; i++) { const t = i / n; y += ((R() * 2 - 1) - y) * mix(.5, .08, Math.sqrt(t)); d[i] = y * Math.exp(-t * 5.5) * Math.min(1, i / 400); } }
+  audio.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = audio.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1;
+  const hall = ctx.createConvolver(), wet = ctx.createGain(), lim = ctx.createDynamicsCompressor(); hall.buffer = ir; wet.gain.value = .42;
+  audio.bus = ctx.createGain(); audio.out = ctx.createGain(); audio.bus.connect(lim); audio.bus.connect(hall).connect(wet).connect(lim);
+  for (const [k, v] of [['threshold', -14], ['knee', 10], ['ratio', 4], ['attack', .004], ['release', .22]]) lim[k].value = v;
+  lim.connect(audio.out).connect(ctx.destination);
+}
+function tone(f, t, g, dur, type = 'sine', attack = .005) {
   const o = audio.ctx.createOscillator(), a = audio.ctx.createGain(); o.type = type; o.frequency.value = f;
-  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + .006); a.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  a.gain.setValueAtTime(.0001, t); a.gain.linearRampToValueAtTime(g, t + attack); a.gain.exponentialRampToValueAtTime(.0001, t + dur);
   o.connect(a).connect(audio.bus); o.start(t); o.stop(t + dur + .05);
 }
-const bell = (f, t, g) => { tone(f, t, g); tone(f * 3, t, g * .22, .5); tone(f * 5.4, t, g * .07, .22); };
-function sfx(kind, i = 0) {
-  if (!audio.on) return; const t = audio.ctx.currentTime;
-  if (kind === 'chime') bell([1047, 1175, 1319, 1568, 1760][i % 5], t, .05);
-  else { const s = audio.ctx.createBufferSource(), f = audio.ctx.createBiquadFilter(), g = audio.ctx.createGain(); s.buffer = audio.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(80, t + .7); g.gain.setValueAtTime(.2, t); g.gain.exponentialRampToValueAtTime(.001, t + .9); s.connect(f).connect(g).connect(audio.bus); s.start(t); s.stop(t + 1); }
+const box = (m, t, g, long = 1) => { const f = hz(m); tone(f, t, g, 1.5 * long); tone(f * 2, t, g * .42, 1.2 * long); tone(f * 4, t, g * .12, .45); };   // music box: whole-octave overtones only
+const harp = (m, t, g) => { tone(hz(m), t, g, 1.3, 'triangle', .008); };
+const bass = (m, t, g, dur) => { tone(hz(m), t, g, dur, 'triangle', .02); tone(hz(m + 12), t, g * .5, dur * .8, 'sine', .02); };   // the upper octave is what a phone speaker can play
+function strings(notes, t, dur, g) {
+  const c = audio.ctx, f = c.createBiquadFilter(), a = c.createGain(); f.type = 'lowpass'; f.frequency.value = 1300; f.Q.value = .3;
+  a.gain.setValueAtTime(.0001, t); a.gain.linearRampToValueAtTime(g, t + Math.min(.45, dur * .4)); a.gain.setValueAtTime(g, t + dur * .85); a.gain.linearRampToValueAtTime(.0001, t + dur + .5); f.connect(a).connect(audio.bus);
+  for (const m of notes) for (const cents of [-6, 5]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = cents; o.connect(f); o.start(t); o.stop(t + dur + .55); }
 }
-function schedule() {
-  if (!audio.on) return;
-  for (;;) {
-    const s = SONGS[audio.song], n = s.n[audio.i], q = 60 / s.bpm, t = audio.next + (n ? n.b : 0) * q;
-    if (!n) { audio.next += (s.len + s.bar) * q; audio.i = 0; audio.song = (audio.song + 1) % SONGS.length; continue; }
-    if (t > audio.ctx.currentTime + .5) break;
-    if (n.p) { bell(hz(n.p) * 2, t, .11); setTimeout(() => { beat = 1; }, Math.max(0, (t - audio.ctx.currentTime) * 1000)); }
-    else { const r = hz(n.c + (n.c === 'C' ? 3 : 2)); tone(r, t, .1, s.bar * q * 1.2, 'triangle'); [1.5, 2, 2.52].forEach((m, k) => tone(r * m, t + (k + 1) * q * s.bar / 4, .035, 1.6)); }
-    audio.i++;
+function noise(t, dur, g, type, f0, f1 = f0) {
+  const c = audio.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), a = c.createGain(); s.buffer = audio.noise; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  a.gain.setValueAtTime(.0001, t); a.gain.linearRampToValueAtTime(g, t + .004); a.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f).connect(a).connect(audio.bus); s.start(t, R() * .3); s.stop(t + dur + .02);
+}
+function sfx(kind, i = 0) {                                // chimes use the chord that is sounding, so they never clash
+  if (!audio.on || audio.ctx.state !== 'running') return; const t = audio.ctx.currentTime + .01;
+  if (kind === 'chime') box(audio.chord[i % 3] + 12 * (1 + Math.floor(i / 3) % 2), t, .06, .8); else { noise(t, .7, .13, 'lowpass', 420, 60); noise(t + .08, .5, .012, 'highpass', 5000); }
+}
+function playBar(s, i, t, pass) {
+  const q = 60 / s.bpm, bar = s.bars[i], len = s.bar * q;
+  bar.ch.forEach((c, k, all) => {
+    const split = all.length > 1, at = t + (k ? 2 * q : 0), dur = split ? (k ? q : 2 * q) : len, [low, ...pad] = c;
+    setTimeout(() => { audio.chord = pad; }, Math.max(0, (at - audio.ctx.currentTime) * 1000));
+    if (s.style === 'harp') {
+      strings(pad, at, dur, .035); bass(low, at, .15, dur * 1.1);
+      [pad[0], pad[1], pad[2], pad[1] + 12, pad[2], pad[1]].forEach((m, j) => harp(m, at + j * q / 2, j ? .042 : .055));
+    } else {
+      strings(pad, at, dur, .022); bass(low, at, .16, q * 1.5);
+      if (s.bar === 4) { bass(low < 48 ? low + 7 : low - 5, at + 2 * q, .11, q * 1.5); for (const b of [1, 3]) pad.forEach(m => harp(m + 12, at + b * q, .035)); }
+      else if (!split) for (const b of [1, 2]) pad.forEach(m => harp(m + 12, at + b * q, .032));
+    }
+  });
+  if (s.style === 'bells') for (let b = 0; b < s.bar; b++) noise(t + b * q, .11, b ? .016 : .026, 'highpass', 6500);   // sleigh bells
+  for (const n of bar.notes) {
+    const at = t + n.b * q, g = n.b === 0 ? .17 : .145, pad = bar.ch.at(n.b >= 2 ? -1 : 0);
+    box(n.m + (s.style === 'bells' ? 12 : 0), at, g * (s.style === 'bells' ? .8 : 1), .8 + Math.min(n.d, 3) * .35);
+    if (pass % 2 && n.d >= 1.5 && pad) { const under = pad.slice(1).flatMap(m => [m, m + 12]).filter(m => m <= n.m - 3).sort((x, y) => y - x)[0]; if (under) box(under, at, .06, 1.3); }
+    if (s.style === 'harp') box(n.m + 12, at, pass % 2 ? .06 : .035, 1);
+    setTimeout(() => { beat = n.b === 0 ? 1 : .6; }, Math.max(0, (at - audio.ctx.currentTime) * 1000));
+  }
+}
+const playlist = () => mode === 'bless' ? [1, 2] : [0];
+function schedule() {                                      // whole bars, a second ahead; a stall delays the next bar instead of piling notes up
+  if (!audio.on || audio.ctx.state !== 'running') return;
+  if (audio.t < audio.ctx.currentTime + .03) audio.t = audio.ctx.currentTime + .08;
+  while (audio.t < audio.ctx.currentTime + 1) {
+    const list = playlist(); if (!list.includes(audio.song)) { audio.song = list[0]; audio.bar = 0; audio.pass = 0; }
+    const s = SONGS[audio.song]; playBar(s, audio.bar, audio.t, audio.pass); audio.t += s.bar * 60 / s.bpm;
+    if (++audio.bar >= s.bars.length) { audio.bar = 0; audio.pass++; audio.song = list[(list.indexOf(audio.song) + 1) % list.length]; }
   }
 }
 async function toggleSound() {
   try {
     if (!audio.ctx) {
-      const c = audio.ctx = new (window.AudioContext || window.webkitAudioContext)(), len = c.sampleRate * 2.6, ir = c.createBuffer(2, len, c.sampleRate);
-      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (R() * 2 - 1) * (1 - i / len) ** 3; }
-      audio.noise = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = audio.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1;
-      const rev = c.createConvolver(), wet = c.createGain(), dry = c.createGain(); rev.buffer = ir; wet.gain.value = .4; dry.gain.value = .85;
-      audio.bus = c.createGain(); audio.bus.connect(dry).connect(c.destination); audio.bus.connect(rev).connect(wet).connect(c.destination); setInterval(schedule, 120);
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}   // play even when an iPhone is switched to silent
+      const c = new (window.AudioContext || window.webkitAudioContext)(); audio.ctx = c; wire(c); audio.out.gain.value = 0; setInterval(schedule, 120);
     }
-    audio.on = !audio.on;
-    if (audio.on) { await audio.ctx.resume(); audio.i = 0; audio.next = audio.ctx.currentTime + .15; } else await audio.ctx.suspend();
+    audio.on = !audio.on; const g = audio.out.gain;
+    if (audio.on) { await audio.ctx.resume(); g.cancelScheduledValues(0); g.setTargetAtTime(.9, audio.ctx.currentTime, .15); schedule(); }
+    else { g.cancelScheduledValues(0); g.setTargetAtTime(0, audio.ctx.currentTime, .08); setTimeout(() => { if (!audio.on) audio.ctx.suspend(); }, 450); }
   } catch { audio.on = false; hint('這個瀏覽器目前不能播放聲音'); }
   $('sound').setAttribute('aria-pressed', audio.on);
 }
+document.addEventListener('visibilitychange', () => { if (audio.ctx && audio.on) document.hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
 
 /* ───────── per-frame ───────── */
 const mouse = {x: 9, y: 9, k: 0, want: 0};
